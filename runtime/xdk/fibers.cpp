@@ -15,6 +15,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__ANDROID__)
+#include <sys/mman.h>
+// Android Bionic does not implement <ucontext.h> coroutine APIs (makecontext/swapcontext)
 #else
 #include <sys/mman.h>
 #include <ucontext.h>
@@ -48,6 +51,8 @@ struct HostFiber {
     bool started = false;
 #ifdef _WIN32
     void* fiber = nullptr;
+#elif defined(__ANDROID__)
+    void* stack = nullptr;
 #else
     ucontext_t uc{};
     void* stack = nullptr;
@@ -113,6 +118,8 @@ HLE_STDCALL(SwitchToFiber, 1) {
         next->active = &next->ctx;
 #ifdef _WIN32
         next->fiber = CreateFiberEx(64u << 10, kHostStack, FIBER_FLAG_FLOAT_SWITCH, Entry, next.get());
+#elif defined(__ANDROID__)
+        LOGE("fibers: fiber switching not supported on Android Bionic");
 #else
         next->stack = mmap(nullptr, kHostStack, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK,
                            -1, 0);
@@ -134,6 +141,8 @@ HLE_STDCALL(SwitchToFiber, 1) {
     in->started = true;
 #ifdef _WIN32
     ::SwitchToFiber(in->fiber);
+#elif defined(__ANDROID__)
+    // fibers not used
 #else
     swapcontext(&out->uc, &in->uc);
 #endif

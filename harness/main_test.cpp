@@ -26,12 +26,22 @@
 void OnCrash(int sig, siginfo_t* info, void* uc) {
     char line[160];
     auto* ctx = static_cast<ucontext_t*>(uc);
+#if defined(__x86_64__)
     int n = std::snprintf(line, sizeof line, "crash: signal %d at %p, rip %llx, guest esp (rdi+16) %08x\n", sig, info->si_addr,
                           (unsigned long long)ctx->uc_mcontext.gregs[REG_RIP],
                           ctx->uc_mcontext.gregs[REG_RDI] ? *reinterpret_cast<const uint32_t*>(ctx->uc_mcontext.gregs[REG_RDI] + 16) : 0u);
+#elif defined(__aarch64__)
+    int n = std::snprintf(line, sizeof line, "crash: signal %d at %p, pc %llx, guest esp (x0+16) %08x\n", sig, info->si_addr,
+                          (unsigned long long)ctx->uc_mcontext.pc,
+                          ctx->uc_mcontext.regs[0] ? *reinterpret_cast<const uint32_t*>(ctx->uc_mcontext.regs[0] + 16) : 0u);
+#else
+    int n = std::snprintf(line, sizeof line, "crash: signal %d at %p\n", sig, info->si_addr);
+#endif
     if (n > 0) (void)!write(2, line, size_t(n));
+#ifndef __ANDROID__
     void* frames[32];
     backtrace_symbols_fd(frames, backtrace(frames, 32), 2);
+#endif
     logx::Flush();
     std::signal(sig, SIG_DFL);
     std::raise(sig);
