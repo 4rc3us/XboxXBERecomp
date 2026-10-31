@@ -198,7 +198,15 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Backend> CreateBackend() { return std::make_unique<NullBackend>(); }
-std::unique_ptr<Backend> CreateFallbackBackend() { return nullptr; }
+std::unique_ptr<Backend> CreateBackend() {
+    const char* force_null = std::getenv("XBE_NULL_RENDERER");
+    if (force_null && *force_null != '0') {
+        return std::make_unique<NullBackend>();
+    }
+    return CreateVulkanBackend();
+}
+std::unique_ptr<Backend> CreateFallbackBackend() {
+    return std::make_unique<NullBackend>();
+}
 
 }  // namespace gpu
