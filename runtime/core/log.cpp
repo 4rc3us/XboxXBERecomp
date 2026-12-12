@@ -1,5 +1,9 @@
 #include "core/log.h"
 
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -58,6 +62,17 @@ void Write(Level lv, const char* fmt, ...) {
     va_start(ap, fmt);
     std::vsnprintf(msg, sizeof(msg), fmt, ap);
     va_end(ap);
+#ifdef __ANDROID__
+    android_LogPriority prio = ANDROID_LOG_INFO;
+    switch (lv) {
+        case Level::Debug:  prio = ANDROID_LOG_DEBUG; break;
+        case Level::Info:   prio = ANDROID_LOG_INFO;  break;
+        case Level::Warn:   prio = ANDROID_LOG_WARN;  break;
+        case Level::Error:  prio = ANDROID_LOG_ERROR; break;
+        case Level::Report: prio = ANDROID_LOG_INFO;  break;
+    }
+    __android_log_print(prio, "PGR2", "%s", msg);
+#endif
     double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
     static const char* names[] = {"debug", "info", "warn", "error", "info"};
     auto tid = std::hash<std::thread::id>()(std::this_thread::get_id()) & 0xFFFF;

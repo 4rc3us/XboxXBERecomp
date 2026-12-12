@@ -6,6 +6,7 @@
 // Xbox pads from Windows.Gaming.Input (and merge their triggers).
 #include "core/input.h"
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -661,3 +662,18 @@ void WheelTestForce(float level) {
 }
 
 }  // namespace input
+
+#else  // !_WIN32
+
+namespace input {
+
+void WheelInit(void*) {}
+void WheelSetup() {}
+bool WheelRead(float*, bool*) { return false; }
+void WheelFeedback(const WheelFeel&, uint16_t, uint16_t) {}
+WheelInfo Wheel() { return {}; }
+void WheelTestForce(float) {}
+
+}  // namespace input
+
+#endif  // _WIN32

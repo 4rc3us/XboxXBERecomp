@@ -53,6 +53,9 @@ void Rumble(int port, uint16_t left, uint16_t right);
 // navigation)
 uint32_t HeldControls();
 
+void SetTouchControl(int control, float value);
+void ClearTouchControls();
+
 // a steering wheel and the rest of a rig through DirectInput (core/wheel.cpp): every game controller DirectInput lists
 // but Xbox pads (SDL's), each control bound to one of them (app::Settings::WheelBind), merged into controller 1
 constexpr int kGearUnknown = -100;

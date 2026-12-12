@@ -66,7 +66,7 @@ void UpdatePads() {
     last = now;
     SDL_PumpEvents();
     SDL_Event e;
-    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_GAMEPAD_ADDED, SDL_EVENT_GAMEPAD_REMOVED) == 1) {
         if (e.type == SDL_EVENT_GAMEPAD_ADDED) AddPad(e.gdevice.which);
         else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) RemovePad(e.gdevice.which);
     }
@@ -200,9 +200,13 @@ int TakeWheel() {
 }
 
 uint32_t MouseButtons() {
+#ifndef _WIN32
+    return 0;
+#else
     if (!MouseLooking()) return 0;
     return uint32_t((GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 1 : 0) | ((GetAsyncKeyState(VK_RBUTTON) & 0x8000) ? 2 : 0) |
            ((GetAsyncKeyState(VK_MBUTTON) & 0x8000) ? 4 : 0);
+#endif
 }
 
 std::array<uint16_t, 2> ControlKeys(int c) {
@@ -225,10 +229,14 @@ bool TakeMouse(float& x, float& y) {
 }
 
 bool MouseLooking() {
+#ifndef _WIN32
+    return false;
+#else
     const app::Settings& s = app::Get();
     HWND hwnd = static_cast<HWND>(app::Window());
     return app::kGame.mouse_look && s.mouse_look && s.keyboard && hwnd && GetForegroundWindow() == hwnd &&
            !app::OverlayOpen();
+#endif
 }
 
 const char* ControlName(int c) { return c >= 0 && c < kControls ? kNames[c] : ""; }
@@ -237,6 +245,20 @@ int ControlByName(const char* name) {
     for (int c = 0; c < kControls; c++)
         if (std::strcmp(kNames[c], name) == 0) return c;
     return -1;
+}
+
+std::atomic<float> g_touch_controls[kControls]{};
+
+void SetTouchControl(int control, float value) {
+    if (control >= 0 && control < kControls) {
+        g_touch_controls[control].store(value);
+    }
+}
+
+void ClearTouchControls() {
+    for (int c = 0; c < kControls; c++) {
+        g_touch_controls[c].store(0.0f);
+    }
 }
 
 uint32_t HeldControls() { return g_held[0] | g_held[1] | g_held[2] | g_held[3]; }
@@ -253,6 +275,17 @@ Pad Poll(int port) {
             ReadPad(pad, in);
         }
     }
+#if defined(__ANDROID__) || defined(__linux__)
+    if (port == 0) {
+        p.connected = true;
+        for (int c = 0; c < kControls; c++) {
+            float tv = g_touch_controls[c].load();
+            if (tv > 0.0f) {
+                in[c] = std::max(in[c], tv);
+            }
+        }
+    }
+#endif
     // remapped: each console input reads the physical input the settings name for it
     for (int c = 0; c < kControls; c++) {
         int from = c < int(s.pad_map.size()) && s.pad_map[c] < kControls ? s.pad_map[c] : c;
@@ -272,6 +305,7 @@ Pad Poll(int port) {
     }
     // the keyboard is controller 1, plugged in while keyboard play is on (alt-tabbing away must not unplug it), its
     // keys read while the game window has the focus
+#ifdef _WIN32
     HWND hwnd = static_cast<HWND>(app::Window());
     if (port == 0) {
         bool pad_used = false, key_used = false;
@@ -292,6 +326,7 @@ Pad Poll(int port) {
             g_keyboard = true;
         }
     }
+#endif
     // Back + Start on a controller opens or closes the settings window, Start alone closes it; what was held then
     // stays from the game until let go
     uint32_t held = 0;
