@@ -3,6 +3,7 @@
 #include <SDL3/SDL_vulkan.h>
 
 #include <android/log.h>
+#include <jni.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -142,6 +143,22 @@ std::string FindIsoPath() {
 
 }  // namespace
 
+extern "C" JNIEXPORT void JNICALL
+Java_org_recomp_pgr2_TouchControlsView_nativeSetTouchControls(JNIEnv* env, jclass, jfloatArray values) {
+    if (!values) return;
+    jsize len = env->GetArrayLength(values);
+    if (len <= 0) return;
+    jfloat buf[input::kControls]{};
+    jsize n = std::min<jsize>(len, input::kControls);
+    env->GetFloatArrayRegion(values, 0, n, buf);
+    for (int i = 0; i < n; i++) {
+        input::SetTouchControl(i, std::clamp(buf[i], 0.0f, 1.0f));
+    }
+    for (int i = n; i < input::kControls; i++) {
+        input::SetTouchControl(i, 0.0f);
+    }
+}
+
 extern "C" int SDL_main(int argc, char* argv[]) {
     ALOGI("PGR2 SDL_main starting on Android ARM64...");
 
@@ -210,83 +227,10 @@ extern "C" int SDL_main(int argc, char* argv[]) {
     bool running = true;
     SDL_Event event;
 
-    struct TouchPoint {
-        float x = 0;
-        float y = 0;
-    };
-    std::unordered_map<SDL_FingerID, TouchPoint> active_fingers;
-
-    auto update_touch_inputs = [&]() {
-        input::ClearTouchControls();
-        for (const auto& [id, pt] : active_fingers) {
-            float fx = pt.x;
-            float fy = pt.y;
-
-            // Left side (Steering & Navigation)
-            if (fx < 0.38f) {
-                if (fy < 0.32f) {
-                    input::SetTouchControl(input::kUp, 1.0f);
-                } else if (fy > 0.68f) {
-                    input::SetTouchControl(input::kDown, 1.0f);
-                } else {
-                    if (fx < 0.19f) {
-                        float intensity = std::clamp((0.19f - fx) / 0.15f, 0.5f, 1.0f);
-                        input::SetTouchControl(input::kLeft, 1.0f);
-                        input::SetTouchControl(input::kLSLeft, intensity);
-                    } else {
-                        float intensity = std::clamp((fx - 0.19f) / 0.15f, 0.5f, 1.0f);
-                        input::SetTouchControl(input::kRight, 1.0f);
-                        input::SetTouchControl(input::kLSRight, intensity);
-                    }
-                }
-            }
-            // Right side (Gas, Brake, Handbrake, A, B)
-            else if (fx > 0.62f) {
-                if (fy > 0.50f) {
-                    if (fx > 0.80f) {
-                        // Accelerate / Gas / Select
-                        input::SetTouchControl(input::kRT, 1.0f);
-                        input::SetTouchControl(input::kA, 1.0f);
-                    } else {
-                        // Brake / Reverse / X
-                        input::SetTouchControl(input::kLT, 1.0f);
-                        input::SetTouchControl(input::kX, 1.0f);
-                    }
-                } else {
-                    if (fx > 0.80f) {
-                        // Handbrake / Cancel / B
-                        input::SetTouchControl(input::kB, 1.0f);
-                    } else {
-                        // Gear shift / Camera / Y
-                        input::SetTouchControl(input::kY, 1.0f);
-                        input::SetTouchControl(input::kWhite, 1.0f);
-                    }
-                }
-            }
-            // Center (Start / Pause / Confirm)
-            else {
-                if (fy < 0.35f) {
-                    input::SetTouchControl(input::kStart, 1.0f);
-                } else if (fy > 0.65f) {
-                    input::SetTouchControl(input::kBack, 1.0f);
-                } else {
-                    input::SetTouchControl(input::kStart, 1.0f);
-                    input::SetTouchControl(input::kA, 1.0f);
-                }
-            }
-        }
-    };
-
     while (running) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
-            } else if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION) {
-                active_fingers[event.tfinger.fingerID] = {event.tfinger.x, event.tfinger.y};
-                update_touch_inputs();
-            } else if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
-                active_fingers.erase(event.tfinger.fingerID);
-                update_touch_inputs();
             } else if (event.type == SDL_EVENT_KEY_DOWN) {
                 if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE) {
                     input::SetTouchControl(input::kStart, 1.0f);
